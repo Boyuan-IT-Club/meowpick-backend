@@ -4,6 +4,12 @@
 
 花狮选课猫是面向微信小程序的课程评价平台。本仓库提供后端 API，覆盖微信登录、用户资料、课程与教师搜索、评论、点赞、课程新增提案、管理员审批和操作日志。
 
+## 任务分支
+
+按需求的主要目的选择分支前缀。新功能用 `feat`，缺陷修复用 `fix`，重构用 `refactor`，仅改文档用 `docs`，工程维护用 `chore`，性能优化用 `perf`，仅补测试用 `test`。同一需求在 Workspace 和涉及的业务仓库共用 `<type>/<change-id>`。前缀只用于 Git 分支，OpenSpec 和工作树目录沿用原 change ID。
+
+从最新 `origin/main` 创建任务分支，例如 `fix/search-pagination`。先从该分支向 `dev` 提 PR 联调，验收通过后再从原分支向 `main` 提 PR。两次都使用 **Create a merge commit**，保留原分支到交付完成。追加提交须重新合入 `dev` 并验收。禁止将 `dev` 合入 `main` 或任务分支。紧急修复同样适用。
+
 ## 技术栈
 
 - Go 1.26.0
