@@ -17,7 +17,7 @@ name: Go and Docker CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, main]
 
 permissions:
   contents: read
@@ -27,26 +27,91 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  go:
-    name: Go tests, vet, and build
+  changes:
+    name: Detect build-relevant changes
     runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.filter.outputs.build }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed files
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE" && -n "$PR_HEAD" ]]; then
+            files=$(git diff --name-only "$PR_BASE...$PR_HEAD")
+          elif [[ "$EVENT_NAME" == "push" && -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$PUSH_BEFORE" "$PUSH_AFTER")
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z "$files" ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          need_build=false
+          while IFS= read -r file; do
+            case "$file" in
+              *.md|LICENSE|.gitignore|.github/CODEOWNERS)
+                ;;
+              *)
+                need_build=true
+                break
+                ;;
+            esac
+          done <<< "$files"
+
+          echo "build=$need_build" >> "$GITHUB_OUTPUT"
+          echo "Build required: $need_build"
+
+  go:
+    name: Go tests, vet, and build
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip for docs-only changes
+        if: needs.changes.outputs.build != 'true'
+        run: echo "Docs-only change detected; skipping Go tests, vet, and build."
+      - uses: actions/checkout@v7
+        if: needs.changes.outputs.build == 'true'
       - uses: actions/setup-go@v7
+        if: needs.changes.outputs.build == 'true'
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - name: Test
+        if: needs.changes.outputs.build == 'true'
         run: go test -count=1 ./...
       - name: Vet
+        if: needs.changes.outputs.build == 'true'
         run: go vet ./...
       - name: Build
+        if: needs.changes.outputs.build == 'true'
         run: go build ./...
 
   docker:
     name: Docker build
+    needs: changes
     runs-on: ubuntu-latest
     steps:
+      - name: Skip for docs-only changes
+        if: needs.changes.outputs.build != 'true'
+        run: echo "Docs-only change detected; skipping Docker build."
       - uses: actions/checkout@v7
+        if: needs.changes.outputs.build == 'true'
       - name: Build image without publishing
+        if: needs.changes.outputs.build == 'true'
         run: docker build --pull --file Dockerfile --tag meowpick-backend:ci .
