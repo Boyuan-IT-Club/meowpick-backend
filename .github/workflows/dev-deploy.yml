@@ -17,6 +17,12 @@ name: Development
 on:
   push:
     branches: [dev]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - '**/*_test.go'
+      - '.github/CODEOWNERS'
 permissions:
   contents: read
 env:
